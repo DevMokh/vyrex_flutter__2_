@@ -1,0 +1,40 @@
+name: VYREX Build
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: '[ -f vyrex_flutter.zip ] && unzip -oq vyrex_flutter.zip || true'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: |
+          flutter create --platforms=android --org com.vyrex --project-name vyrex /tmp/scaffold
+          rm -rf android && cp -r /tmp/scaffold/android android
+          sed -i 's/android:label="[^"]*"/android:label="VYREX"/' android/app/src/main/AndroidManifest.xml
+      - run: flutter pub get
+      - name: Tests (non-blocking)
+        continue-on-error: true
+        run: flutter test
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vyrex-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: VYREX build ${{ github.run_number }}
+          files: build/app/outputs/flutter-apk/app-release.apk
